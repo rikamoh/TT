@@ -1,0 +1,1383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Van Rental">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0e6b5f">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Van Rental Calculator</title>
+<style>html{color-scheme:light dark}body{margin:0}</style>
+<style>
+/* Layout: tab strip under the title. Calculator is two columns on wide screens (form, bill); every other tab is a form card above a list. Phones get a fixed total bar on the calculator tab. System fonts so the app looks native on iPhone and works offline. */
+:root {
+  --bg: #eef2f4;
+  --surface: #ffffff;
+  --field: #f5f8f9;
+  --fg: #14222b;
+  --muted: #566873;
+  --line: #d3dce1;
+  --accent: #0e6b5f;
+  --accent-fg: #ffffff;
+  --warn-bg: #fff1d6;
+  --warn-fg: #7a4a00;
+  --good-bg: #e0f3e7;
+  --good-fg: #17683a;
+  --bad: #b3261e;
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, "Helvetica Neue", Arial, sans-serif;
+  --font-head: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1a20; --surface: #16252d; --field: #0f1a20; --fg: #e6eef2; --muted: #93a5af;
+    --line: #2a3d47; --accent: #3fc2ad; --accent-fg: #06241f; --warn-bg: #3a2c0e; --warn-fg: #f3c768;
+    --good-bg: #123022; --good-fg: #77dc9c; --bad: #ff8f86;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1a20; --surface: #16252d; --field: #0f1a20; --fg: #e6eef2; --muted: #93a5af;
+  --line: #2a3d47; --accent: #3fc2ad; --accent-fg: #06241f; --warn-bg: #3a2c0e; --warn-fg: #f3c768;
+  --good-bg: #123022; --good-fg: #77dc9c; --bad: #ff8f86;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.45;
+  padding-block: 20px 120px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--bg); z-index: 10; }
+.wrap { max-width: 980px; margin: 0 auto; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+h1 { font-family: var(--font-head); font-weight: 700; font-size: 1.6rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 0.9rem; margin: 4px 0 0; }
+h2 { font-family: var(--font-head); font-weight: 700; font-size: 1.05rem; margin: 0 0 12px; }
+h3 { font-size: 0.95rem; margin: 18px 0 8px; }
+.pill { font-size: 0.75rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--field); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pill.bad { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; padding: 10px 0; margin-bottom: 8px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: var(--bg); scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs a { white-space: nowrap; padding: 8px 13px; border-radius: 8px; text-decoration: none; color: var(--muted); font-weight: 500; font-size: 0.92rem; }
+.tabs a.on { background: var(--accent); color: var(--accent-fg); }
+.grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 820px) {
+  .grid { grid-template-columns: 1.1fr 0.9fr; align-items: start; }
+  .bill { position: sticky; top: 64px; }
+  .bar { display: none !important; }
+  body { padding-bottom: 40px; }
+}
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fields .full { grid-column: 1 / -1; }
+@media (max-width: 380px) { .fields { grid-template-columns: minmax(0, 1fr); } }
+.lbl { display: block; font-size: 0.78rem; font-weight: 500; letter-spacing: 0.02em; color: var(--muted); margin-bottom: 5px; }
+input[type="number"], input[type="text"], input[type="date"], select, textarea {
+  width: 100%; min-width: 0; font: inherit; font-size: 16px; color: var(--fg); background: var(--field);
+  border: 1px solid var(--line); border-radius: 8px; padding: 11px 12px;
+}
+textarea { min-height: 80px; resize: vertical; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible, .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--field); }
+.seg label { flex: 1; min-width: 0; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span { display: block; text-align: center; padding: 10px 8px; font-size: 0.92rem; font-weight: 500; cursor: pointer; color: var(--muted); }
+.seg input:checked + span { background: var(--accent); color: var(--accent-fg); }
+.hint { font-size: 0.82rem; color: var(--muted); margin: 6px 0 0; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin-top: 10px; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+button { font: inherit; cursor: pointer; border-radius: 8px; padding: 10px 14px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+button.danger { color: var(--bad); }
+.cardhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cardhead h2 { margin: 0; }
+.cardhead button { padding: 6px 12px; font-size: 0.85rem; }
+.editing { background: var(--warn-bg); color: var(--warn-fg); border-radius: 8px; padding: 8px 12px; font-size: 0.88rem; font-weight: 500; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.editing button { padding: 4px 10px; font-size: 0.82rem; }
+.rows { margin: 0; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.row dt { margin: 0; font-weight: 500; }
+.row dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.row small { grid-column: 1 / -1; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 14px; }
+.total span:first-child { font-weight: 600; }
+.total strong { font-family: var(--font-head); font-size: 1.8rem; font-variant-numeric: tabular-nums; }
+.subtotal { display: flex; justify-content: space-between; gap: 12px; padding-top: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.actions button { flex: 1; min-width: 130px; }
+.bar {
+  display: none; position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--line);
+  align-items: center; justify-content: space-between; gap: 12px;
+  padding-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+body[data-view="calculator"] .bar { display: flex; }
+.bar .t { font-size: 0.78rem; color: var(--muted); }
+.bar .v { font-family: var(--font-head); font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.barbtns { display: flex; gap: 8px; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 0.9rem; font-weight: 500; z-index: 20; max-width: calc(100% - 32px); text-align: center; }
+textarea.fallback { margin-top: 8px; min-height: 140px; font-size: 0.85rem; }
+.list { display: flex; flex-direction: column; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.item:last-child { border-bottom: 0; }
+.item .t { font-weight: 600; overflow-wrap: anywhere; }
+.item .a { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.item .m { grid-column: 1 / -1; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.item .btns { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.btns button { padding: 7px 12px; font-size: 0.85rem; }
+.chip { display: inline-block; font-size: 0.74rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-fg); margin-left: 6px; vertical-align: 1px; }
+.chip.paid { background: var(--good-bg); color: var(--good-fg); }
+.chip.quote { background: var(--field); color: var(--muted); border: 1px solid var(--line); }
+.empty { color: var(--muted); padding: 14px 0 4px; font-size: 0.92rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 4px; }
+.stat { background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.stat .k { font-size: 0.76rem; color: var(--muted); font-weight: 500; }
+.stat .v { font-family: var(--font-head); font-weight: 700; font-size: 1.1rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.notice { background: var(--warn-bg); color: var(--warn-fg); border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; font-weight: 500; margin-bottom: 8px; }
+.notice.ok { background: var(--good-bg); color: var(--good-fg); }
+.bars { display: flex; flex-direction: column; gap: 10px; }
+.bl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; font-variant-numeric: tabular-nums; }
+.bl .n { font-weight: 500; }
+.bl .v { font-weight: 600; text-align: right; }
+.bl .track { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--field); border: 1px solid var(--line); overflow: hidden; }
+.bl .fill { display: block; height: 100%; background: var(--accent); }
+.profit { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0 0; border-top: 2px solid var(--line); margin-top: 14px; }
+.profit strong { font-family: var(--font-head); font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+.profit .neg { color: var(--bad); }
+.paper { background: #ffffff; color: #1b2730; border: 1px solid var(--line); border-radius: 6px; padding: 22px; max-width: 720px; margin: 0 auto; font-size: 0.92rem; }
+.paper .ph { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid #c9d2d8; }
+.paper .biz { font-family: var(--font-head); font-weight: 700; font-size: 1.2rem; }
+.paper .ph div { white-space: pre-line; overflow-wrap: anywhere; }
+.paper .ir { text-align: right; }
+.paper .itl { font-family: var(--font-head); font-weight: 700; font-size: 1.5rem; letter-spacing: 0.06em; }
+.paper .stamp { display: inline-block; margin-top: 6px; border: 2px solid #17683a; color: #17683a; font-weight: 700; padding: 1px 10px; border-radius: 4px; letter-spacing: 0.1em; }
+.paper .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; padding: 14px 0; }
+.paper .k { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: #5d6d78; margin-bottom: 3px; }
+.paper ol { margin: 0 0 12px; padding-left: 20px; }
+.paper table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+.paper th { text-align: left; background: #eef2f4; padding: 8px; font-size: 0.8rem; }
+.paper th:last-child, .paper td:last-child { text-align: right; }
+.paper td { padding: 9px 8px; border-bottom: 1px solid #e2e8ec; vertical-align: top; font-variant-numeric: tabular-nums; }
+.paper td small { display: block; color: #5d6d78; }
+.paper .tot { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; font-variant-numeric: tabular-nums; }
+.paper .tot.big { font-weight: 700; font-size: 1.15rem; border-top: 2px solid #1b2730; margin-top: 6px; padding-top: 10px; }
+.paper .terms { margin-top: 12px; color: #5d6d78; font-size: 0.85rem; }
+.paper .foot { margin-top: 16px; white-space: pre-line; overflow-wrap: anywhere; }
+.paper .thanks { margin-top: 14px; color: #5d6d78; }
+.invbar { max-width: 720px; margin: 0 auto 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+.invbar button { flex: 1; min-width: 120px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Van Rental Calculator</h1>
+      <p class="sub" id="vehicleLine">Quotations, invoices and running costs for your van.</p>
+    </div>
+    <span class="pill" id="store">Loading…</span>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Sections">
+    <a href="#calculator" data-tab="calculator">Calculator</a>
+    <a href="#bookings" data-tab="bookings">Bookings</a>
+    <a href="#fuel" data-tab="fuel">Fuel</a>
+    <a href="#service" data-tab="service">Service</a>
+    <a href="#costs" data-tab="costs">Costs</a>
+    <a href="#summary" data-tab="summary">Summary</a>
+    <a href="#settings" data-tab="settings">Settings</a>
+  </nav>
+
+  <!-- CALCULATOR -->
+  <section data-view="calculator">
+    <div class="grid">
+      <div class="col">
+        <section class="card">
+          <div class="cardhead">
+            <h2>Booking</h2>
+            <button type="button" data-act="clear">Clear form</button>
+          </div>
+          <div class="stack">
+            <div class="editing" id="editing" hidden>
+              <span id="editingText"></span>
+              <button type="button" data-act="cancel-edit">Cancel</button>
+            </div>
+
+            <div class="fields">
+              <div>
+                <label class="lbl" for="customer">Customer or company</label>
+                <input type="text" id="customer" placeholder="e.g. Lanka Island Tours" autocomplete="off">
+              </div>
+              <div>
+                <label class="lbl" for="phone">Customer phone (optional)</label>
+                <input type="text" id="phone" inputmode="tel" autocomplete="off">
+              </div>
+              <div class="full">
+                <label class="lbl" for="invDate">Document date</label>
+                <input type="date" id="invDate">
+              </div>
+            </div>
+
+            <div>
+              <span class="lbl">Currency</span>
+              <div class="seg" role="radiogroup" aria-label="Currency">
+                <label><input type="radio" name="cur" value="LKR" checked><span>LKR</span></label>
+                <label><input type="radio" name="cur" value="EUR"><span>EUR</span></label>
+                <label><input type="radio" name="cur" value="USD"><span>USD</span></label>
+              </div>
+            </div>
+
+            <div id="fxBox" hidden>
+              <label class="lbl" for="fx" id="fxLabel">Exchange rate (LKR per 1 EUR)</label>
+              <input type="number" id="fx" inputmode="decimal" min="0" step="0.01">
+              <p class="hint">Used only for your own reports, to turn this invoice into rupees. The customer does not see it.</p>
+            </div>
+
+            <div>
+              <span class="lbl">How is this customer billed?</span>
+              <div class="seg" role="radiogroup" aria-label="Billing basis">
+                <label><input type="radio" name="basis" value="day" checked><span>Day rate</span></label>
+                <label><input type="radio" name="basis" value="km"><span>Per km</span></label>
+              </div>
+              <p class="hint" id="basisHint"></p>
+            </div>
+
+            <div>
+              <span class="lbl">How do you want to count days?</span>
+              <div class="seg" role="radiogroup" aria-label="Day counting method">
+                <label><input type="radio" name="dayMode" value="manual" checked><span>Enter days</span></label>
+                <label><input type="radio" name="dayMode" value="dates"><span>Pick dates</span></label>
+              </div>
+            </div>
+
+            <div id="manualDays">
+              <label class="lbl" for="days">Number of days</label>
+              <input type="number" id="days" inputmode="numeric" min="0" step="1" value="3">
+            </div>
+
+            <div id="dateDays" hidden>
+              <div class="fields">
+                <div>
+                  <label class="lbl" for="pickup">Pick-up date</label>
+                  <input type="date" id="pickup">
+                </div>
+                <div>
+                  <label class="lbl" for="dropoff">Return date</label>
+                  <input type="date" id="dropoff">
+                </div>
+              </div>
+              <label class="check"><input type="checkbox" id="inclusive" checked> Count the return day too</label>
+              <p class="hint" id="dateHint"></p>
+            </div>
+
+            <div>
+              <span class="lbl">How do you want to enter kilometres?</span>
+              <div class="seg" role="radiogroup" aria-label="Kilometre entry method">
+                <label><input type="radio" name="kmMode" value="total" checked><span>Total km</span></label>
+                <label><input type="radio" name="kmMode" value="odo"><span>Odometer</span></label>
+              </div>
+            </div>
+
+            <div id="kmTotal">
+              <label class="lbl" for="km" id="kmLabel">Total km driven</label>
+              <input type="number" id="km" inputmode="decimal" min="0" step="1" value="520">
+            </div>
+
+            <div id="kmOdo" hidden>
+              <div class="fields">
+                <div>
+                  <label class="lbl" for="odoStart">Start reading (km)</label>
+                  <input type="number" id="odoStart" inputmode="numeric" min="0" step="1">
+                </div>
+                <div>
+                  <label class="lbl" for="odoEnd">End reading (km)</label>
+                  <input type="number" id="odoEnd" inputmode="numeric" min="0" step="1">
+                </div>
+              </div>
+              <p class="hint" id="odoHint"></p>
+            </div>
+
+            <div id="itinBox" hidden>
+              <label class="lbl" for="itin">Itinerary: places the customer will visit (one per line)</label>
+              <textarea id="itin" placeholder="Colombo&#10;Sigiriya&#10;Kandy"></textarea>
+              <p class="hint">Shown on the quotation and the invoice.</p>
+            </div>
+
+            <div>
+              <span class="lbl">Accommodation provided by the customer?</span>
+              <div class="seg" role="radiogroup" aria-label="Accommodation provided">
+                <label><input type="radio" name="accom" value="no" checked><span>No</span></label>
+                <label><input type="radio" name="accom" value="yes"><span>Yes</span></label>
+              </div>
+              <p class="hint">When yes, the accommodation fee is added for every day.</p>
+            </div>
+
+            <div>
+              <label class="lbl" for="advance">Advance received (<span class="curCode">LKR</span>, optional)</label>
+              <input type="number" id="advance" inputmode="decimal" min="0" step="any">
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Rates in <span class="curCode">LKR</span></h2>
+          <div class="fields">
+            <div class="kmOnly">
+              <label class="lbl" for="kmRate">Rate per km</label>
+              <input type="number" id="kmRate" data-rate="kmRate" inputmode="decimal" min="0" step="any">
+            </div>
+            <div class="kmOnly">
+              <label class="lbl" for="minCharge">Minimum charge</label>
+              <input type="number" id="minCharge" data-rate="minCharge" inputmode="decimal" min="0" step="any">
+            </div>
+            <div class="dayOnly">
+              <label class="lbl" for="rate">Rate per day</label>
+              <input type="number" id="rate" data-rate="rate" inputmode="decimal" min="0" step="any">
+            </div>
+            <div class="dayOnly">
+              <label class="lbl" for="freeKm">Free km per day (all currencies)</label>
+              <input type="number" id="freeKm" data-cfg="freeKm" inputmode="numeric" min="0" step="1">
+            </div>
+            <div class="dayOnly">
+              <label class="lbl" for="extraRate">Extra km charge (per km)</label>
+              <input type="number" id="extraRate" data-rate="extraRate" inputmode="decimal" min="0" step="any">
+            </div>
+            <div>
+              <label class="lbl" for="accomFee">Accommodation fee (per day)</label>
+              <input type="number" id="accomFee" data-rate="accomFee" inputmode="decimal" min="0" step="any">
+            </div>
+          </div>
+          <p class="hint">Each currency has its own rates. The LKR rates start as examples, and EUR and USD start empty. Enter your own once and they are kept. Per km bookings pay at least the minimum charge.</p>
+        </section>
+      </div>
+
+      <aside class="card bill" aria-live="polite">
+        <h2>Bill</h2>
+        <dl class="rows" id="rows"></dl>
+        <div class="total"><span id="totalLabel">Total</span><strong id="grand">Rs. 0</strong></div>
+        <div id="advRows"></div>
+        <div class="actions">
+          <button type="button" class="primary" data-act="save-invoice">Save and make invoice</button>
+          <button type="button" data-act="save-quote">Save as quotation</button>
+          <button type="button" data-act="copysum">Copy summary</button>
+        </div>
+        <p class="hint" id="flash"></p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- DOCUMENT VIEW -->
+  <section data-view="invoice" hidden>
+    <div class="invbar">
+      <button type="button" data-act="back">Back to bookings</button>
+      <button type="button" data-act="edit-current">Edit</button>
+      <button type="button" data-act="copyinv">Copy text</button>
+      <button type="button" class="primary" data-act="pdf" id="pdfBtn">Save or share PDF</button>
+    </div>
+    <div id="invoiceBox"></div>
+  </section>
+
+  <!-- BOOKINGS LIST -->
+  <section data-view="bookings" hidden>
+    <div class="card">
+      <h2>Quotations and invoices</h2>
+      <div class="stats" id="bookStats"></div>
+      <div class="list" id="bookList"></div>
+    </div>
+  </section>
+
+  <!-- FUEL -->
+  <section data-view="fuel" hidden>
+    <div class="col">
+      <form class="card" id="fuelForm">
+        <h2>Add fuel</h2>
+        <div class="fields">
+          <div>
+            <label class="lbl" for="fDate">Date</label>
+            <input type="date" id="fDate" required>
+          </div>
+          <div>
+            <label class="lbl" for="fOdo">Odometer (km, optional)</label>
+            <input type="number" id="fOdo" inputmode="numeric" min="0" step="1">
+          </div>
+          <div>
+            <label class="lbl" for="fLitres">Litres</label>
+            <input type="number" id="fLitres" inputmode="decimal" min="0" step="0.01" required>
+          </div>
+          <div>
+            <label class="lbl" for="fCost">Total paid (Rs.)</label>
+            <input type="number" id="fCost" inputmode="decimal" min="0" step="1" required>
+          </div>
+          <div class="full">
+            <label class="lbl" for="fNote">Station or note (optional)</label>
+            <input type="text" id="fNote" autocomplete="off">
+          </div>
+        </div>
+        <div class="actions"><button type="submit" class="primary">Add fuel</button></div>
+      </form>
+      <div class="card">
+        <h2>Fuel history</h2>
+        <div class="stats" id="fuelStats"></div>
+        <div class="list" id="fuelList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SERVICE AND MAINTENANCE -->
+  <section data-view="service" hidden>
+    <div class="col">
+      <form class="card" id="serviceForm">
+        <h2>Add service, maintenance or repair</h2>
+        <div class="fields">
+          <div>
+            <label class="lbl" for="sDate">Date</label>
+            <input type="date" id="sDate" required>
+          </div>
+          <div>
+            <label class="lbl" for="sOdo">Odometer (km)</label>
+            <input type="number" id="sOdo" inputmode="numeric" min="0" step="1">
+          </div>
+          <div>
+            <label class="lbl" for="sType">Type</label>
+            <select id="sType">
+              <option>Full service</option>
+              <option>Oil and filter change</option>
+              <option>Tyres</option>
+              <option>Brakes</option>
+              <option>Battery</option>
+              <option>Air conditioning</option>
+              <option>Repair</option>
+              <option>Body work</option>
+              <option>Inspection</option>
+              <option>Other maintenance</option>
+            </select>
+          </div>
+          <div>
+            <label class="lbl" for="sCost">Cost (Rs.)</label>
+            <input type="number" id="sCost" inputmode="decimal" min="0" step="1" required>
+          </div>
+          <div class="full">
+            <label class="lbl" for="sDesc">What was done</label>
+            <input type="text" id="sDesc" autocomplete="off">
+          </div>
+          <div class="full">
+            <label class="lbl" for="sShop">Workshop (optional)</label>
+            <input type="text" id="sShop" autocomplete="off">
+          </div>
+          <div>
+            <label class="lbl" for="sNextKm">Next service at (km)</label>
+            <input type="number" id="sNextKm" inputmode="numeric" min="0" step="1">
+          </div>
+          <div>
+            <label class="lbl" for="sNextDate">Or next service on</label>
+            <input type="date" id="sNextDate">
+          </div>
+        </div>
+        <div class="actions"><button type="submit" class="primary">Add to history</button></div>
+      </form>
+      <div class="card">
+        <h2>Service and maintenance history</h2>
+        <div id="renewals"></div>
+        <div id="serviceDue"></div>
+        <div class="stats" id="serviceStats"></div>
+        <div class="list" id="serviceList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OTHER COSTS -->
+  <section data-view="costs" hidden>
+    <div class="col">
+      <form class="card" id="costForm">
+        <h2>Add a running cost</h2>
+        <div class="fields">
+          <div>
+            <label class="lbl" for="cDate">Date</label>
+            <input type="date" id="cDate" required>
+          </div>
+          <div>
+            <label class="lbl" for="cCat">Category</label>
+            <select id="cCat">
+              <option>Insurance</option>
+              <option>Revenue licence</option>
+              <option>Driver wages</option>
+              <option>Tolls and parking</option>
+              <option>Cleaning</option>
+              <option>Loan or lease</option>
+              <option>Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="lbl" for="cAmount">Amount (Rs.)</label>
+            <input type="number" id="cAmount" inputmode="decimal" min="0" step="1" required>
+          </div>
+          <div>
+            <label class="lbl" for="cNote">Note (optional)</label>
+            <input type="text" id="cNote" autocomplete="off">
+          </div>
+        </div>
+        <div class="actions"><button type="submit" class="primary">Add cost</button></div>
+      </form>
+      <div class="card">
+        <h2>Running costs</h2>
+        <div class="bars" id="costBars"></div>
+        <div class="list" id="costList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SUMMARY -->
+  <section data-view="summary" hidden>
+    <div class="col">
+      <div class="card">
+        <div class="cardhead">
+          <h2>Profit and cost (LKR)</h2>
+          <select id="period" style="width:auto">
+            <option value="month">This month</option>
+            <option value="last">Last month</option>
+            <option value="3m">Last 3 months</option>
+            <option value="year">This year</option>
+            <option value="all">All time</option>
+          </select>
+        </div>
+        <div class="stats" id="sumStats"></div>
+        <h3>Where the money went</h3>
+        <div class="bars" id="sumBars"></div>
+        <div class="profit"><span>Profit</span><strong id="sumProfit">Rs. 0</strong></div>
+        <p class="hint">Revenue counts invoices dated in this period, not quotations. EUR and USD invoices are turned into rupees at the exchange rate entered on each invoice. Depreciation is spread evenly over the vehicle's life.</p>
+      </div>
+      <div class="card">
+        <h2>Vehicle depreciation</h2>
+        <div id="depBox"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section data-view="settings" hidden>
+    <div class="col">
+      <div class="card">
+        <h2>Business and documents</h2>
+        <div class="fields">
+          <div class="full">
+            <label class="lbl" for="bizName">Business name</label>
+            <input type="text" id="bizName" data-cfg="bizName" autocomplete="off">
+          </div>
+          <div>
+            <label class="lbl" for="bizPhone">Phone</label>
+            <input type="text" id="bizPhone" data-cfg="bizPhone" inputmode="tel" autocomplete="off">
+          </div>
+          <div>
+            <label class="lbl" for="quoteValid">Quotation valid for (days)</label>
+            <input type="number" id="quoteValid" data-cfg="quoteValid" inputmode="numeric" min="1" step="1">
+          </div>
+          <div>
+            <label class="lbl" for="nextInvoice">Next invoice number</label>
+            <input type="number" id="nextInvoice" data-cfg="nextInvoice" inputmode="numeric" min="1" step="1">
+          </div>
+          <div>
+            <label class="lbl" for="nextQuote">Next quotation number</label>
+            <input type="number" id="nextQuote" data-cfg="nextQuote" inputmode="numeric" min="1" step="1">
+          </div>
+          <div class="full">
+            <label class="lbl" for="bizAddress">Address</label>
+            <textarea id="bizAddress" data-cfg="bizAddress"></textarea>
+          </div>
+          <div class="full">
+            <label class="lbl" for="payInfo">Payment details on the documents (bank, account name, number)</label>
+            <textarea id="payInfo" data-cfg="payInfo"></textarea>
+          </div>
+          <div class="full">
+            <label class="lbl" for="footer">Message at the bottom of the documents</label>
+            <input type="text" id="footer" data-cfg="footer" autocomplete="off">
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Vehicle and depreciation</h2>
+        <div class="fields">
+          <div>
+            <label class="lbl" for="vehicle">Vehicle (make and model)</label>
+            <input type="text" id="vehicle" data-cfg="vehicle" autocomplete="off">
+          </div>
+          <div>
+            <label class="lbl" for="plate">Number plate</label>
+            <input type="text" id="plate" data-cfg="plate" autocomplete="off">
+          </div>
+          <div>
+            <label class="lbl" for="buyPrice">Purchase price (Rs.)</label>
+            <input type="number" id="buyPrice" data-cfg="buyPrice" inputmode="decimal" min="0" step="1000">
+          </div>
+          <div>
+            <label class="lbl" for="buyDate">Purchase date</label>
+            <input type="date" id="buyDate" data-cfg="buyDate">
+          </div>
+          <div>
+            <label class="lbl" for="salvage">Expected resale value (Rs.)</label>
+            <input type="number" id="salvage" data-cfg="salvage" inputmode="decimal" min="0" step="1000">
+          </div>
+          <div>
+            <label class="lbl" for="lifeYears">Years you plan to use it</label>
+            <input type="number" id="lifeYears" data-cfg="lifeYears" inputmode="decimal" min="1" step="1">
+          </div>
+        </div>
+        <p class="hint">Depreciation is the purchase price minus resale value, spread evenly over those years.</p>
+      </div>
+      <div class="card">
+        <h2>Vehicle documents</h2>
+        <div class="fields">
+          <div>
+            <label class="lbl" for="insExpiry">Insurance expires</label>
+            <input type="date" id="insExpiry" data-cfg="insExpiry">
+          </div>
+          <div>
+            <label class="lbl" for="licExpiry">Revenue licence expires</label>
+            <input type="date" id="licExpiry" data-cfg="licExpiry">
+          </div>
+          <div>
+            <label class="lbl" for="emisExpiry">Emission test expires</label>
+            <input type="date" id="emisExpiry" data-cfg="emisExpiry">
+          </div>
+        </div>
+        <p class="hint">Reminders appear at the top of the Service tab 30 days before each date.</p>
+      </div>
+      <div class="card">
+        <h2>Your data</h2>
+        <p class="hint" id="storeNote" style="margin-top:0"></p>
+        <p class="hint" id="installTip" hidden>To use this app offline on iPhone, open it in Safari, tap Share, then tap Add to Home Screen.</p>
+        <div class="actions">
+          <button type="button" data-act="backup">Download backup</button>
+          <button type="button" data-act="restore">Restore from backup</button>
+        </div>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="bar">
+  <div>
+    <div class="t" id="barLabel">Total</div>
+    <div class="v" id="barTotal">Rs. 0</div>
+  </div>
+  <div class="barbtns">
+    <button type="button" data-act="save-quote">Quotation</button>
+    <button type="button" class="primary" data-act="save-invoice">Invoice</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function radio(name) { return document.querySelector('input[name="' + name + '"]:checked').value; }
+  function setRadio(name, v) { var el = document.querySelector('input[name="' + name + '"][value="' + v + '"]'); if (el) el.checked = true; }
+
+  /* ===== PURE-START (no page access below this line until PURE-END) ===== */
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
+  var clone = function (x) { return JSON.parse(JSON.stringify(x)); };
+  var n = function (x) { var v = parseFloat(x); return isFinite(v) && v > 0 ? v : 0; };
+  var pad = function (v) { return String(v).padStart(2, "0"); };
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  var CURS = ["LKR", "EUR", "USD"];
+  function r2(v) { return Math.round(v * 100) / 100; }
+  function plain(v) { return r2(v).toLocaleString("en-US", { maximumFractionDigits: 2 }); }
+  function money(v, cur) {
+    if (!cur || cur === "LKR") return "Rs. " + plain(v);
+    return cur + " " + r2(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function isoD(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function today() { return isoD(new Date()); }
+  function U(s) { var p = String(s).split("-").map(Number); return Date.UTC(p[0], p[1] - 1, p[2]); }
+  function fmtDate(s) { if (!s) return ""; var p = String(s).split("-").map(Number); return p[2] + " " + MON[p[1] - 1] + " " + p[0]; }
+  function addDays(s, k) { return new Date(U(s) + k * 864e5).toISOString().slice(0, 10); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function docNo(prefix, k) { return prefix + "-" + String(k).padStart(4, "0"); }
+  function isQuote(b) { return b.docType === "quote"; }
+  function balanceOf(b) { return b.paid ? 0 : Math.max(0, (b.total || 0) - (b.advance || 0)); }
+  function lkr(b) { return b.totalLkr != null ? b.totalLkr : (b.total || 0) * (b.fx || 1); }
+
+  var DEFAULTS = {
+    bizName: "", bizPhone: "", bizAddress: "", vehicle: "", plate: "", payInfo: "", footer: "Thank you for travelling with us.",
+    freeKm: "150", quoteValid: "7", nextInvoice: 1, nextQuote: 1,
+    buyPrice: "", buyDate: "", salvage: "", lifeYears: "5", insExpiry: "", licExpiry: "", emisExpiry: "",
+    rates: {
+      LKR: { rate: "12000", extraRate: "200", accomFee: "3000", kmRate: "100", minCharge: "5000" },
+      EUR: { rate: "", extraRate: "", accomFee: "", kmRate: "", minCharge: "" },
+      USD: { rate: "", extraRate: "", accomFee: "", kmRate: "", minCharge: "" }
+    },
+    fx: { EUR: "", USD: "" }
+  };
+  var RATE_KEYS = ["rate", "extraRate", "accomFee", "kmRate", "minCharge"];
+  function mergeCfg(src) {
+    var c = Object.assign({}, DEFAULTS, src || {}), rates = clone(DEFAULTS.rates);
+    if (src && src.rates) CURS.forEach(function (k) { rates[k] = Object.assign({}, rates[k], src.rates[k] || {}); });
+    else if (src) RATE_KEYS.forEach(function (k) { if (src[k] != null) rates.LKR[k] = src[k]; });
+    c.rates = rates; c.fx = Object.assign({ EUR: "", USD: "" }, (src && src.fx) || {});
+    return c;
+  }
+
+  function priceOf(f, c, kind) {
+    var cur = f.cur || "LKR", R = (c.rates && c.rates[cur]) || {};
+    var perKm = f.basis === "km", days = 0, km = 0, dateHint = "", odoHint = "";
+    if (f.dayMode === "manual") days = Math.floor(n(f.days));
+    else if (f.pickup && f.dropoff) {
+      var diff = Math.round((U(f.dropoff) - U(f.pickup)) / 864e5);
+      if (diff >= 0) days = diff + (f.inclusive ? 1 : 0);
+    }
+    if (f.dayMode === "dates") dateHint = days > 0 ? days + (days === 1 ? " day" : " days") + " counted." : "Return date must be on or after the pick-up date.";
+    if (f.kmMode === "total") km = n(f.km);
+    else {
+      var s = parseFloat(f.odoStart), e = parseFloat(f.odoEnd);
+      if (isFinite(s) && isFinite(e) && e >= s) { km = e - s; odoHint = plain(km) + " km driven."; }
+      else odoHint = "End reading must be higher than the start reading.";
+    }
+    var rate = n(R.rate), extraRate = n(R.extraRate), fee = n(R.accomFee), kmRate = n(R.kmRate), minC = n(R.minCharge), freeKm = n(c.freeKm);
+    var dayWord = plain(days) + (days === 1 ? " day" : " days");
+    var allowed = perKm ? 0 : days * freeKm;
+    var extraKm = perKm ? 0 : Math.max(0, km - allowed);
+    var lines = [], minApplied = false;
+    if (perKm) {
+      var raw = r2(km * kmRate); minApplied = minC > raw;
+      lines.push({ label: minApplied ? "Minimum charge" : "Distance charge", detail: plain(km) + " km x " + money(kmRate, cur) + (minApplied ? " is below the minimum" : ""), amount: minApplied ? minC : raw });
+    } else {
+      lines.push({ label: "Vehicle rental", detail: dayWord + " x " + money(rate, cur), amount: r2(days * rate) });
+      if (extraKm > 0) lines.push({ label: "Extra distance", detail: plain(extraKm) + " km x " + money(extraRate, cur), amount: r2(extraKm * extraRate) });
+    }
+    if (f.accom) lines.push({ label: "Accommodation", detail: dayWord + " x " + money(fee, cur), amount: r2(days * fee) });
+    var total = 0; lines.forEach(function (l) { total += l.amount; }); total = r2(total);
+    var quote = kind === "quote", info = [], terms = [];
+    if (f.dayMode === "dates" && f.pickup && f.dropoff) info.push("Hire period: " + fmtDate(f.pickup) + " to " + fmtDate(f.dropoff));
+    info.push("Days: " + plain(days));
+    info.push((quote && perKm ? "Estimated distance: " : "Distance driven: ") + plain(km) + " km" + (perKm ? "" : " (" + plain(allowed) + " km included)"));
+    if (perKm) {
+      terms.push("Charged at " + money(kmRate, cur) + " per km driven" + (minC > 0 ? ", with a minimum charge of " + money(minC, cur) + "." : "."));
+      if (quote) terms.push("This is an estimate. The final charge is based on the actual km driven.");
+    } else terms.push("Includes " + plain(freeKm) + " km per day." + (extraRate > 0 ? " Extra km are charged at " + money(extraRate, cur) + " per km." : ""));
+    var stops = perKm ? String(f.itin || "").split("\n").map(function (x) { return x.trim(); }).filter(Boolean) : [];
+    return { cur: cur, days: days, km: km, allowed: allowed, extraKm: extraKm, total: total, lines: lines, info: info, terms: terms, stops: stops, perKm: perKm, minApplied: minApplied, dateHint: dateHint, odoHint: odoHint };
+  }
+
+  /* ----- minimal PDF writer (Helvetica, A4, no libraries, works offline) ----- */
+  var HW = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+  var HB = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+  function Pdf() {
+    var K = 72 / 25.4, pages = [[]], cur = pages[0];
+    var fmt = function (v) { return String(Math.round(v * 100) / 100); };
+    var pe = function (s) { return String(s).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)"); };
+    var api = {
+      width: function (s, bold, size) { var t = bold ? HB : HW, w = 0; for (var i = 0; i < s.length; i++) { var k = s.charCodeAt(i) - 32; w += (k >= 0 && k < 95) ? t[k] : 556; } return w * size / 1000 * 25.4 / 72; },
+      text: function (s, x, y, o) {
+        o = o || {}; var size = o.size || 10, bold = !!o.bold; s = String(s);
+        if (o.align === "right") x -= api.width(s, bold, size);
+        cur.push(fmt(o.gray == null ? 0 : o.gray) + " g BT /" + (bold ? "F2" : "F1") + " " + size + " Tf " + fmt(x * K) + " " + fmt((297 - y) * K) + " Td (" + pe(s) + ") Tj ET");
+      },
+      line: function (x1, y1, x2, y2, gray) { cur.push(fmt(gray == null ? 0.75 : gray) + " G 0.5 w " + fmt(x1 * K) + " " + fmt((297 - y1) * K) + " m " + fmt(x2 * K) + " " + fmt((297 - y2) * K) + " l S"); },
+      rect: function (x, y, w, h, gray) { cur.push(fmt(gray) + " g " + fmt(x * K) + " " + fmt((297 - y - h) * K) + " " + fmt(w * K) + " " + fmt(h * K) + " re f"); },
+      addPage: function () { cur = []; pages.push(cur); },
+      wrap: function (str, maxW, bold, size) {
+        var out = [];
+        String(str).split("\n").forEach(function (para) {
+          var words = para.split(/\s+/).filter(Boolean), line = "";
+          words.forEach(function (w) { var t = line ? line + " " + w : w; if (line && api.width(t, bold, size) > maxW) { out.push(line); line = w; } else line = t; });
+          out.push(line);
+        });
+        return out;
+      },
+      raw: function () {
+        var objs = [], kids = [], i;
+        objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+        objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+        objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+        pages.forEach(function (ops, k) {
+          var pn = 5 + k * 2, cn = pn + 1, s = ops.join("\n");
+          kids.push(pn + " 0 R");
+          objs[pn] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + cn + " 0 R >>";
+          objs[cn] = "<< /Length " + s.length + " >>\nstream\n" + s + "\nendstream";
+        });
+        objs[2] = "<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + pages.length + " >>";
+        var out = "%PDF-1.4\n", offs = [];
+        for (i = 1; i < objs.length; i++) { offs[i] = out.length; out += i + " 0 obj\n" + objs[i] + "\nendobj\n"; }
+        var xr = out.length;
+        out += "xref\n0 " + objs.length + "\n0000000000 65535 f \n";
+        for (i = 1; i < objs.length; i++) out += String(offs[i]).padStart(10, "0") + " 00000 n \n";
+        return out + "trailer\n<< /Size " + objs.length + " /Root 1 0 R >>\nstartxref\n" + xr + "\n%%EOF";
+      },
+      blob: function () { return new Blob([api.raw()], { type: "application/pdf" }); }
+    };
+    return api;
+  }
+  function safe(t) { return String(t == null ? "" : t).replace(/×/g, "x").replace(/[–—]/g, "-").replace(/[^\x20-\x7E\n]/g, ""); }
+  function buildPdf(b, c) {
+    var d = Pdf(), W = 210, M = 16, y = 22, q = isQuote(b), cur = b.currency || "LKR", GR = 0.42;
+    var need = function (h) { if (y + h > 282) { d.addPage(); y = 20; } };
+    d.text(safe(c.bizName || "Van rental"), M, y, { bold: true, size: 16 });
+    var yy = y + 6;
+    [c.bizAddress, c.bizPhone].filter(Boolean).forEach(function (t) { d.wrap(safe(t), 95, false, 10).forEach(function (l) { d.text(l, M, yy); yy += 5; }); });
+    d.text(q ? "QUOTATION" : "INVOICE", W - M, y, { bold: true, size: 20, align: "right" });
+    d.text("No. " + b.no, W - M, y + 7, { align: "right" });
+    d.text("Date: " + fmtDate(b.date), W - M, y + 12, { align: "right" });
+    if (q && b.validUntil) d.text("Valid until: " + fmtDate(b.validUntil), W - M, y + 17, { align: "right" });
+    else if (!q && b.paid) d.text("PAID", W - M, y + 18, { bold: true, align: "right" });
+    y = Math.max(yy, y + 22) + 4; d.line(M, y, W - M, y); y += 8;
+    d.text("BILL TO", M, y, { size: 8, gray: GR }); d.text("VEHICLE AND TRIP", 112, y, { size: 8, gray: GR }); y += 5;
+    var ly = y, ry = y;
+    d.text(safe(b.customer), M, ly); ly += 5;
+    if (b.phone) { d.text(safe(b.phone), M, ly); ly += 5; }
+    d.text(safe((c.vehicle || "Van") + (c.plate ? " (" + c.plate + ")" : "")), 112, ry); ry += 5;
+    (b.info || []).forEach(function (x) { d.wrap(safe(x), 82, false, 10).forEach(function (l) { d.text(l, 112, ry); ry += 5; }); });
+    y = Math.max(ly, ry) + 5;
+    if (b.itinerary && b.itinerary.length) {
+      need(16); d.text("ITINERARY", M, y, { size: 8, gray: GR }); y += 5;
+      b.itinerary.forEach(function (s, i) { d.wrap((i + 1) + ". " + safe(s), W - 2 * M, false, 10).forEach(function (l) { need(5); d.text(l, M, y); y += 5; }); });
+      y += 3;
+    }
+    need(30); d.rect(M, y, W - 2 * M, 8, 0.93);
+    d.text("Description", M + 2, y + 5.5, { bold: true }); d.text("Amount", W - M - 2, y + 5.5, { bold: true, align: "right" }); y += 8;
+    (b.lines || []).forEach(function (l) {
+      need(14); y += 6; d.text(safe(l.label), M + 2, y); d.text(safe(money(l.amount, cur)), W - M - 2, y, { align: "right" });
+      y += 5; d.text(safe(l.detail), M + 2, y, { size: 9, gray: GR });
+      y += 3; d.line(M, y, W - M, y, 0.88);
+    });
+    need(30); y += 9;
+    d.text(q && b.basis === "km" ? "Estimated total" : "Total", M + 2, y, { bold: true, size: 12 }); d.text(safe(money(b.total, cur)), W - M - 2, y, { bold: true, size: 12, align: "right" });
+    if (!q) {
+      if (b.advance > 0) { y += 7; d.text("Advance received", M + 2, y); d.text(safe(money(b.advance, cur)), W - M - 2, y, { align: "right" }); }
+      y += 7; d.text("Balance due", M + 2, y); d.text(safe(money(balanceOf(b), cur)), W - M - 2, y, { align: "right" });
+    }
+    if (b.terms && b.terms.length) {
+      y += 10;
+      b.terms.forEach(function (t) { d.wrap(safe(t), W - 2 * M, false, 9).forEach(function (l) { need(5); d.text(l, M, y, { size: 9, gray: GR }); y += 4.5; }); });
+    }
+    if (c.payInfo) {
+      need(20); y += 8; d.text("PAYMENT DETAILS", M, y, { size: 8, gray: GR }); y += 5;
+      d.wrap(safe(c.payInfo), W - 2 * M, false, 10).forEach(function (l) { need(5); d.text(l, M, y); y += 5; });
+    }
+    if (c.footer) { need(12); y += 8; d.text(safe(c.footer), M, y, { gray: GR }); }
+    return d;
+  }
+  /* ===== PURE-END ===== */
+
+  var COLLS = ["bookings", "fuel", "services", "costs"];
+  var S = { config: mergeCfg(null), bookings: [], fuel: [], services: [], costs: [] };
+  var db = null, downloads = null, cfgFinal = false, editingId = null, currentInvoice = null, pending = 0, failed = false;
+  var LOCAL = "van-rental-desk-local-v2";
+  var inClaude = !!(window.claude && window.claude.use);
+
+  /* ---------- storage ---------- */
+  function setStatus(mode) {
+    var t = "Loading…", bad = false;
+    if (mode === "saved") t = db ? "Saved to your account" : "Saved on this device";
+    if (mode === "saving") t = "Saving…";
+    if (mode === "error") { t = "Could not save"; bad = true; }
+    if (mode === "slow") { t = "Cannot reach saved data yet"; bad = true; }
+    $("store").textContent = t; $("store").className = "pill" + (bad ? " bad" : "");
+    $("storeNote").textContent = db
+      ? "Your records are saved in your account and are available on any device where you open this page. Only you can see them unless you share the page."
+      : "Your records are saved in this browser on this device and work without internet. Download a backup now and then, because clearing website data removes them.";
+  }
+  var chain = Promise.resolve();
+  function enqueue(fn) {
+    pending++; setStatus("saving");
+    chain = chain.then(fn).then(function () { pending--; if (!pending && !failed) setStatus("saved"); }, function () { pending--; failed = true; setStatus("error"); });
+  }
+  function persistLocal() {
+    try { localStorage.setItem(LOCAL, JSON.stringify(S)); setStatus("saved"); } catch (e) { setStatus("error"); }
+  }
+  function loadLocal() {
+    try {
+      var s = JSON.parse(localStorage.getItem(LOCAL) || "null");
+      if (s) { S.config = mergeCfg(s.config); COLLS.forEach(function (c) { S[c] = s[c] || []; }); }
+    } catch (e) {}
+  }
+  function saveDoc(coll, item) {
+    var i = S[coll].findIndex(function (x) { return x.id === item.id; });
+    if (i >= 0) S[coll][i] = item; else S[coll].push(item);
+    renderAll();
+    if (db) { var copy = clone(item); enqueue(function () { return db.collection(coll).doc(copy.id).set(copy); }); }
+    else persistLocal();
+  }
+  function delDoc(coll, id) {
+    S[coll] = S[coll].filter(function (x) { return x.id !== id; });
+    renderAll();
+    if (db) enqueue(function () { return db.collection(coll).doc(id).delete(); });
+    else persistLocal();
+  }
+  var cfgTimer = null;
+  function saveConfig() {
+    if (!db) { persistLocal(); return; }
+    clearTimeout(cfgTimer);
+    cfgTimer = setTimeout(function () { var c = clone(S.config); enqueue(function () { return db.doc("config/main").set(c); }); }, 600);
+  }
+  function curNow() { return radio("cur"); }
+  function fillCfg() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-cfg]"), function (el) { var v = S.config[el.dataset.cfg]; el.value = v == null ? "" : v; });
+    var R = S.config.rates[curNow()] || {};
+    Array.prototype.forEach.call(document.querySelectorAll("[data-rate]"), function (el) { var v = R[el.dataset.rate]; el.value = v == null ? "" : v; });
+  }
+
+  var toastT = null;
+  function toast(msg) {
+    var t = $("toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3400);
+  }
+
+  /* ---------- files: save, share, copy ---------- */
+  function saveFile(name, blob, mime) {
+    if (downloads) return downloads.save({ filename: name, data: blob });
+    var file = null;
+    try { file = new File([blob], name, { type: mime }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: name });
+    return new Promise(function (res) {
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000); res();
+    });
+  }
+  function saveFailed(e, msg) { if (e && (e.code === "declined" || e.name === "AbortError")) return; toast(msg); }
+  function copyOut(text, okMsg) {
+    var fallback = function () {
+      var ta = document.getElementById("fallbackText");
+      if (!ta) { ta = document.createElement("textarea"); ta.id = "fallbackText"; ta.className = "fallback"; ta.readOnly = true; document.querySelector("[data-view]:not([hidden])").appendChild(ta); }
+      ta.value = text; ta.focus(); ta.select();
+      toast("Copy is blocked here. The text is selected at the bottom of the page.");
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast(okMsg); }, fallback);
+      else fallback();
+    } catch (e) { fallback(); }
+  }
+
+  /* ---------- calculator ---------- */
+  function readForm() {
+    return {
+      customer: $("customer").value.trim(), phone: $("phone").value.trim(), invDate: $("invDate").value, cur: curNow(), fx: $("fx").value,
+      basis: radio("basis"), dayMode: radio("dayMode"), days: $("days").value, pickup: $("pickup").value, dropoff: $("dropoff").value,
+      inclusive: $("inclusive").checked, kmMode: radio("kmMode"), km: $("km").value, odoStart: $("odoStart").value, odoEnd: $("odoEnd").value,
+      itin: $("itin").value, accom: radio("accom") === "yes", advance: $("advance").value
+    };
+  }
+  function writeForm(f) {
+    $("customer").value = f.customer || ""; $("phone").value = f.phone || ""; $("invDate").value = f.invDate || today();
+    setRadio("cur", f.cur || "LKR"); $("fx").value = f.fx || "";
+    setRadio("basis", f.basis || "day"); setRadio("dayMode", f.dayMode || "manual"); $("days").value = f.days == null ? "" : f.days;
+    $("pickup").value = f.pickup || ""; $("dropoff").value = f.dropoff || ""; $("inclusive").checked = f.inclusive !== false;
+    setRadio("kmMode", f.kmMode || "total"); $("km").value = f.km == null ? "" : f.km; $("odoStart").value = f.odoStart || ""; $("odoEnd").value = f.odoEnd || "";
+    $("itin").value = f.itin || ""; setRadio("accom", f.accom ? "yes" : "no"); $("advance").value = f.advance || "";
+    fillCfg();
+  }
+  var lastText = "";
+  function renderCalc() {
+    var f = readForm(), p = priceOf(f, S.config, "invoice"), perKm = p.perKm, cur = p.cur;
+    $("manualDays").hidden = f.dayMode !== "manual"; $("dateDays").hidden = f.dayMode !== "dates";
+    $("kmTotal").hidden = f.kmMode !== "total"; $("kmOdo").hidden = f.kmMode !== "odo";
+    $("itinBox").hidden = !perKm; $("fxBox").hidden = cur === "LKR";
+    $("fxLabel").textContent = "Exchange rate (LKR per 1 " + cur + ")";
+    $("kmLabel").textContent = perKm ? "Total km (estimate for a quotation)" : "Total km driven";
+    Array.prototype.forEach.call(document.querySelectorAll(".dayOnly"), function (el) { el.hidden = perKm; });
+    Array.prototype.forEach.call(document.querySelectorAll(".kmOnly"), function (el) { el.hidden = !perKm; });
+    Array.prototype.forEach.call(document.querySelectorAll(".curCode"), function (el) { el.textContent = cur; });
+    $("basisHint").textContent = perKm ? "Charged for every km driven, with a minimum charge. Days are used only for accommodation." : "Charged per day with free km each day, then extra km on top.";
+    $("dateHint").textContent = p.dateHint; $("odoHint").textContent = p.odoHint;
+    var html = '<div class="row"><dt>Distance</dt><dd>' + plain(p.km) + ' km</dd>' + (perKm ? "" : "<small>Included " + plain(p.allowed) + " km</small>") + "</div>";
+    p.lines.forEach(function (l) { html += '<div class="row"><dt>' + esc(l.label) + "</dt><dd>" + esc(money(l.amount, cur)) + "</dd><small>" + esc(l.detail) + "</small></div>"; });
+    $("rows").innerHTML = html;
+    $("totalLabel").textContent = "Total"; $("grand").textContent = money(p.total, cur); $("barTotal").textContent = money(p.total, cur);
+    var adv = n(f.advance), ah = "";
+    if (adv > 0) ah = '<div class="subtotal"><span>Advance received</span><span>' + esc(money(adv, cur)) + '</span></div><div class="subtotal"><span>Balance due</span><span>' + esc(money(Math.max(0, p.total - adv), cur)) + "</span></div>";
+    $("advRows").innerHTML = ah;
+    var L = ["Van rental" + (f.customer ? " - " + f.customer : "")];
+    p.info.forEach(function (x) { L.push(x); });
+    if (p.stops.length) { L.push("Itinerary:"); p.stops.forEach(function (s, i) { L.push((i + 1) + ". " + s); }); }
+    p.lines.forEach(function (l) { L.push(l.label + ": " + l.detail + " = " + money(l.amount, cur)); });
+    L.push("Total: " + money(p.total, cur));
+    if (adv > 0) { L.push("Advance received: " + money(adv, cur)); L.push("Balance due: " + money(Math.max(0, p.total - adv), cur)); }
+    lastText = L.join("\n");
+  }
+  function resetForm() {
+    editingId = null; $("editing").hidden = true;
+    var d = new Date(), r = new Date(); r.setDate(r.getDate() + 2);
+    var cur = curNow();
+    writeForm({ customer: "", phone: "", invDate: today(), cur: cur, fx: cur === "LKR" ? "" : S.config.fx[cur], basis: radio("basis"), dayMode: "manual", days: "1", pickup: isoD(d), dropoff: isoD(r), inclusive: true, kmMode: "total", km: "", odoStart: "", odoEnd: "", itin: "", accom: false, advance: "" });
+    renderCalc();
+  }
+  function saveBooking(kind) {
+    var f = readForm(), p = priceOf(f, S.config, kind), cur = f.cur;
+    if (!f.customer) { toast("Enter the customer name first."); $("customer").focus(); return; }
+    if (p.total <= 0) { toast("The total is zero. Check the days, km and your " + cur + " rates."); return; }
+    var fx = cur === "LKR" ? 1 : n(f.fx);
+    if (kind === "invoice" && !fx) { toast("Enter the exchange rate (LKR per 1 " + cur + ") for your reports."); $("fx").focus(); return; }
+    var b = editingId ? S.bookings.find(function (x) { return x.id === editingId; }) : null;
+    var wasQuote = !!b && isQuote(b);
+    if (b && !wasQuote && kind === "quote") { toast("This is already an invoice, so it cannot go back to a quotation."); return; }
+    var isNew = !b, renumber = isNew || (wasQuote && kind === "invoice");
+    b = isNew ? { id: uid(), createdAt: new Date().toISOString(), paid: false } : clone(b);
+    if (renumber) {
+      if (kind === "quote") { var q = parseInt(S.config.nextQuote, 10) || 1; b.no = docNo("QUO", q); S.config.nextQuote = q + 1; }
+      else { var k = parseInt(S.config.nextInvoice, 10) || 1; b.no = docNo("INV", k); S.config.nextInvoice = k + 1; b.paid = false; }
+    }
+    if (cur !== "LKR" && fx) S.config.fx[cur] = String(fx);
+    b.docType = kind;
+    Object.assign(b, {
+      customer: f.customer, phone: f.phone, date: f.invDate || today(), basis: f.basis, days: p.days, km: p.km,
+      currency: cur, fx: fx || 0, totalLkr: fx ? r2(p.total * fx) : null,
+      form: clone(f), lines: p.lines, info: p.info, terms: p.terms, itinerary: p.stops, total: p.total, advance: n(f.advance)
+    });
+    if (kind === "quote") b.validUntil = addDays(b.date, parseInt(S.config.quoteValid, 10) || 7); else delete b.validUntil;
+    fillCfg(); saveConfig();
+    editingId = null; $("editing").hidden = true;
+    saveDoc("bookings", b);
+    showInvoice(b.id);
+    toast((kind === "quote" ? "Quotation " : "Invoice ") + b.no + (isNew ? " saved." : " updated."));
+  }
+  function editBooking(id, finalise) {
+    var b = S.bookings.find(function (x) { return x.id === id; });
+    if (!b) return;
+    editingId = id; writeForm(b.form || {});
+    $("editingText").textContent = isQuote(b)
+      ? (finalise ? "Quotation " + b.no + ". Check the final km and date, then tap Save and make invoice." : "Editing quotation " + b.no + ".")
+      : "Editing " + b.no + ". Today's rates apply when you save.";
+    $("editing").hidden = false; renderCalc(); location.hash = "#calculator";
+  }
+
+  /* ---------- document view ---------- */
+  function showInvoice(id) { currentInvoice = id; if (location.hash === "#invoice") renderInvoice(); location.hash = "#invoice"; }
+  function totalWord(b) { return isQuote(b) && b.basis === "km" ? "Estimated total" : "Total"; }
+  function renderInvoice() {
+    var b = S.bookings.find(function (x) { return x.id === currentInvoice; });
+    if (!b) { $("invoiceBox").innerHTML = '<div class="card empty">Pick a document from the Bookings tab.</div>'; return; }
+    var c = S.config, q = isQuote(b), cur = b.currency || "LKR", h = "";
+    h += '<div class="paper"><div class="ph"><div><div class="biz">' + esc(c.bizName || "Your business name") + "</div>";
+    if (!c.bizName) h += "<div>Add your business name, address and phone in Settings.</div>";
+    if (c.bizAddress) h += "<div>" + esc(c.bizAddress) + "</div>";
+    if (c.bizPhone) h += "<div>" + esc(c.bizPhone) + "</div>";
+    h += '</div><div class="ir"><div class="itl">' + (q ? "QUOTATION" : "INVOICE") + "</div><div>No. " + esc(b.no) + "</div><div>Date " + esc(fmtDate(b.date)) + "</div>";
+    if (q && b.validUntil) h += "<div>Valid until " + esc(fmtDate(b.validUntil)) + "</div>";
+    if (!q && b.paid) h += '<div class="stamp">PAID</div>';
+    h += '</div></div><div class="two"><div><div class="k">Bill to</div><div>' + esc(b.customer) + "</div>" + (b.phone ? "<div>" + esc(b.phone) + "</div>" : "") + "</div>";
+    h += '<div><div class="k">Vehicle and trip</div><div>' + esc(c.vehicle || "Van") + (c.plate ? " (" + esc(c.plate) + ")" : "") + "</div>";
+    (b.info || []).forEach(function (x) { h += "<div>" + esc(x) + "</div>"; });
+    h += "</div></div>";
+    if (b.itinerary && b.itinerary.length) {
+      h += '<div class="k">Itinerary</div><ol>';
+      b.itinerary.forEach(function (s) { h += "<li>" + esc(s) + "</li>"; });
+      h += "</ol>";
+    }
+    h += "<table><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody>";
+    (b.lines || []).forEach(function (l) { h += "<tr><td>" + esc(l.label) + "<small>" + esc(l.detail) + "</small></td><td>" + esc(money(l.amount, cur)) + "</td></tr>"; });
+    h += "</tbody></table>";
+    h += '<div class="tot big"><span>' + totalWord(b) + "</span><span>" + esc(money(b.total, cur)) + "</span></div>";
+    if (!q) {
+      if (b.advance > 0) h += '<div class="tot"><span>Advance received</span><span>' + esc(money(b.advance, cur)) + "</span></div>";
+      h += '<div class="tot"><span>Balance due</span><span>' + esc(money(balanceOf(b), cur)) + "</span></div>";
+    }
+    if (b.terms && b.terms.length) { h += '<div class="terms">'; b.terms.forEach(function (t) { h += "<div>" + esc(t) + "</div>"; }); h += "</div>"; }
+    if (c.payInfo) h += '<div class="foot"><div class="k">Payment details</div>' + esc(c.payInfo) + "</div>";
+    if (c.footer) h += '<div class="thanks">' + esc(c.footer) + "</div>";
+    h += "</div>";
+    $("invoiceBox").innerHTML = h;
+  }
+  function invoiceText(b) {
+    var c = S.config, q = isQuote(b), cur = b.currency || "LKR", L = [];
+    L.push((c.bizName || "Van rental") + " - " + (q ? "QUOTATION " : "INVOICE ") + b.no);
+    L.push("Date: " + fmtDate(b.date) + (q && b.validUntil ? " (valid until " + fmtDate(b.validUntil) + ")" : ""));
+    L.push("For: " + b.customer + (b.phone ? " (" + b.phone + ")" : ""));
+    (b.info || []).forEach(function (x) { L.push(x); });
+    if (b.itinerary && b.itinerary.length) { L.push("Itinerary:"); b.itinerary.forEach(function (s, i) { L.push((i + 1) + ". " + s); }); }
+    L.push("");
+    (b.lines || []).forEach(function (l) { L.push(l.label + " (" + l.detail + "): " + money(l.amount, cur)); });
+    L.push(totalWord(b) + ": " + money(b.total, cur));
+    if (!q) { if (b.advance > 0) L.push("Advance received: " + money(b.advance, cur)); L.push("Balance due: " + money(balanceOf(b), cur)); }
+    (b.terms || []).forEach(function (t) { L.push(t); });
+    if (c.payInfo) { L.push(""); L.push("Payment details:"); L.push(c.payInfo); }
+    if (c.footer) { L.push(""); L.push(c.footer); }
+    return L.join("\n");
+  }
+  function savePdf() {
+    var b = S.bookings.find(function (x) { return x.id === currentInvoice; });
+    if (!b) return;
+    var slug = String(b.customer).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30);
+    var p;
+    try { p = saveFile(b.no + (slug ? "-" + slug : "") + ".pdf", buildPdf(b, S.config).blob(), "application/pdf"); }
+    catch (e) { toast("Could not make the PDF. Use Copy text instead."); return; }
+    p.then(function () { toast("PDF ready."); }, function (e) { saveFailed(e, "Could not save the PDF. Use Copy text instead."); });
+  }
+
+  /* ---------- bookings list ---------- */
+  function stat(k, v) { return '<div class="stat"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + "</div></div>"; }
+  function delBtn(coll, id) { return '<div class="btns"><button type="button" class="danger" data-act="del" data-coll="' + coll + '" data-id="' + esc(id) + '">Delete</button></div>'; }
+  function renderBookings() {
+    var list = S.bookings.slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || "") || (b.no || "").localeCompare(a.no || ""); });
+    var billed = 0, owed = 0, qn = 0, inn = 0;
+    list.forEach(function (b) { if (isQuote(b)) qn++; else { inn++; billed += lkr(b); owed += balanceOf(b) * (b.fx || 1); } });
+    $("bookStats").innerHTML = stat("Quotations", String(qn)) + stat("Invoices", String(inn)) + stat("Billed (LKR)", money(billed)) + stat("Still to collect (LKR)", money(owed));
+    if (!list.length) { $("bookList").innerHTML = '<div class="empty">Nothing here yet. Fill in the Calculator tab, then save a quotation or an invoice.</div>'; return; }
+    $("bookList").innerHTML = list.map(function (b) {
+      var q = isQuote(b), cur = b.currency || "LKR", id = esc(b.id);
+      var chip = q ? '<span class="chip quote">Quotation</span>' : '<span class="chip ' + (b.paid ? "paid" : "") + '">' + (b.paid ? "Paid" : "Unpaid") + "</span>";
+      var meta = esc(fmtDate(b.date)) + " · " + (b.basis === "km" ? "Per km" : "Day rate") + " · " + plain(b.days) + (b.days === 1 ? " day" : " days") + " · " + plain(b.km) + " km" + (q && b.validUntil ? " · Valid until " + esc(fmtDate(b.validUntil)) : "") + (!q && b.advance > 0 && balanceOf(b) > 0 ? " · Balance " + esc(money(balanceOf(b), cur)) : "");
+      var btns = '<button type="button" data-act="view" data-id="' + id + '">View</button><button type="button" data-act="edit" data-id="' + id + '">Edit</button>' +
+        (q ? '<button type="button" data-act="finalise" data-id="' + id + '">Make invoice</button>' : '<button type="button" data-act="paid" data-id="' + id + '">' + (b.paid ? "Mark unpaid" : "Mark paid") + "</button>") +
+        '<button type="button" class="danger" data-act="del" data-coll="bookings" data-id="' + id + '">Delete</button>';
+      return '<div class="item"><div class="t">' + esc(b.no) + " · " + esc(b.customer) + chip + '</div><div class="a">' + esc(money(b.total, cur)) + '</div><div class="m">' + meta + '</div><div class="btns">' + btns + "</div></div>";
+    }).join("");
+  }
+
+  /* ---------- fuel ---------- */
+  function renderFuel() {
+    var list = S.fuel.slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || ""); });
+    var cost = 0, litres = 0;
+    list.forEach(function (x) { cost += x.cost; litres += x.litres; });
+    var st = stat("Spent", money(cost)) + stat("Litres", plain(litres)) + stat("Average price", litres ? money(cost / litres) + " / L" : "-");
+    var withOdo = S.fuel.filter(function (x) { return x.odo > 0; }).sort(function (a, b) { return a.odo - b.odo; });
+    if (withOdo.length >= 2) {
+      var km = withOdo[withOdo.length - 1].odo - withOdo[0].odo, lit = 0, c2 = 0;
+      withOdo.slice(1).forEach(function (x) { lit += x.litres; c2 += x.cost; });
+      if (km > 0 && lit > 0) st += stat("Fuel economy", plain(km / lit) + " km per L") + stat("Fuel cost per km", money(c2 / km));
+    }
+    $("fuelStats").innerHTML = st;
+    if (!list.length) { $("fuelList").innerHTML = '<div class="empty">No fuel entries yet. Add each fill-up with the litres and the amount paid. Add the odometer reading too and the app works out km per litre.</div>'; return; }
+    $("fuelList").innerHTML = list.map(function (x) {
+      return '<div class="item"><div class="t">' + esc(fmtDate(x.date)) + '</div><div class="a">' + esc(money(x.cost)) + '</div><div class="m">' + plain(x.litres) + " L · " + esc(money(x.cost / x.litres)) + " per L" + (x.odo ? " · " + plain(x.odo) + " km" : "") + (x.note ? " · " + esc(x.note) : "") + "</div>" + delBtn("fuel", x.id) + "</div>";
+    }).join("");
+  }
+  function currentOdo() {
+    var m = 0;
+    S.bookings.forEach(function (b) { if (b.form) m = Math.max(m, n(b.form.odoEnd)); });
+    S.fuel.forEach(function (x) { m = Math.max(m, x.odo || 0); });
+    S.services.forEach(function (x) { m = Math.max(m, x.odo || 0); });
+    return m;
+  }
+
+  /* ---------- service and maintenance ---------- */
+  function renewalNote(label, date) {
+    if (!date) return "";
+    var dd = Math.round((U(date) - U(today())) / 864e5);
+    var t = label + (dd >= 0 ? " expires " + fmtDate(date) + " (" + dd + (dd === 1 ? " day" : " days") + ")" : " expired " + fmtDate(date) + " (" + (-dd) + " days ago)");
+    return '<div class="notice' + (dd <= 30 ? "" : " ok") + '">' + esc(t) + ".</div>";
+  }
+  function renderService() {
+    var c = S.config;
+    $("renewals").innerHTML = renewalNote("Insurance", c.insExpiry) + renewalNote("Revenue licence", c.licExpiry) + renewalNote("Emission test", c.emisExpiry);
+    var list = S.services.slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || ""); });
+    var total = 0; list.forEach(function (x) { total += x.cost; });
+    $("serviceStats").innerHTML = stat("Entries", String(list.length)) + stat("Total spent", money(total)) + stat("Latest odometer", currentOdo() ? plain(currentOdo()) + " km" : "-");
+    var due = "", latest = list.filter(function (x) { return x.nextKm || x.nextDate; })[0];
+    if (latest) {
+      var parts = [], over = false, odo = currentOdo();
+      if (latest.nextKm) {
+        var left = latest.nextKm - odo;
+        if (odo) { parts.push(left > 0 ? "at " + plain(latest.nextKm) + " km (" + plain(left) + " km to go)" : "at " + plain(latest.nextKm) + " km (" + plain(-left) + " km overdue)"); if (left <= 0) over = true; }
+        else parts.push("at " + plain(latest.nextKm) + " km");
+      }
+      if (latest.nextDate) { var dd = Math.round((U(latest.nextDate) - U(today())) / 864e5); parts.push("on " + fmtDate(latest.nextDate) + (dd >= 0 ? " (" + dd + " days)" : " (" + (-dd) + " days overdue)")); if (dd < 0) over = true; }
+      due = '<div class="notice' + (over ? "" : " ok") + '">Next service due ' + esc(parts.join(" or ")) + ".</div>";
+    }
+    $("serviceDue").innerHTML = due;
+    if (!list.length) { $("serviceList").innerHTML = '<div class="empty">No history yet. Add services, oil changes, tyres, repairs and inspections. Enter when the next service is due and the app shows a reminder here.</div>'; return; }
+    $("serviceList").innerHTML = list.map(function (x) {
+      return '<div class="item"><div class="t">' + esc(x.type) + " · " + esc(fmtDate(x.date)) + '</div><div class="a">' + esc(money(x.cost)) + '</div><div class="m">' + (x.odo ? plain(x.odo) + " km" : "") + (x.desc ? (x.odo ? " · " : "") + esc(x.desc) : "") + (x.shop ? " · " + esc(x.shop) : "") + "</div>" + delBtn("services", x.id) + "</div>";
+    }).join("");
+  }
+
+  /* ---------- other costs ---------- */
+  function barLine(name, v, total) {
+    var pct = total > 0 ? Math.round(v / total * 100) : 0;
+    return '<div class="bl"><span class="n">' + esc(name) + '</span><span class="v">' + esc(money(v)) + '</span><span class="track"><span class="fill" style="width:' + pct + '%"></span></span></div>';
+  }
+  function renderCosts() {
+    var list = S.costs.slice().sort(function (a, b) { return (b.date || "").localeCompare(a.date || ""); });
+    var by = {}, total = 0;
+    list.forEach(function (x) { by[x.cat] = (by[x.cat] || 0) + x.amount; total += x.amount; });
+    $("costBars").innerHTML = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; }).map(function (k) { return barLine(k, by[k], total); }).join("");
+    if (!list.length) { $("costList").innerHTML = '<div class="empty">No running costs yet. Record insurance, licence fees, driver wages, tolls and anything else the van costs to operate.</div>'; return; }
+    $("costList").innerHTML = list.map(function (x) {
+      return '<div class="item"><div class="t">' + esc(x.cat) + " · " + esc(fmtDate(x.date)) + '</div><div class="a">' + esc(money(x.amount)) + "</div>" + (x.note ? '<div class="m">' + esc(x.note) + "</div>" : "") + delBtn("costs", x.id) + "</div>";
+    }).join("");
+  }
+
+  /* ---------- summary ---------- */
+  function rangeFor(key) {
+    var t = new Date(), y = t.getFullYear(), m = t.getMonth();
+    if (key === "month") return [isoD(new Date(y, m, 1)), isoD(new Date(y, m + 1, 0))];
+    if (key === "last") return [isoD(new Date(y, m - 1, 1)), isoD(new Date(y, m, 0))];
+    if (key === "3m") return [isoD(new Date(y, m - 2, 1)), isoD(new Date(y, m + 1, 0))];
+    if (key === "year") return [y + "-01-01", y + "-12-31"];
+    return ["1900-01-01", "9999-12-31"];
+  }
+  function depBetween(a, b) {
+    var c = S.config, price = n(c.buyPrice), life = n(c.lifeYears), salv = n(c.salvage), bd = c.buyDate;
+    if (!price || !life || !bd || price <= salv) return 0;
+    var perDay = (price - salv) / (life * 365.25);
+    var start = Math.max(U(a), U(bd)), end = Math.min(U(b), U(today()), U(bd) + life * 365.25 * 864e5);
+    return end < start ? 0 : ((end - start) / 864e5 + 1) * perDay;
+  }
+  function renderSummary() {
+    var r = rangeFor($("period").value), a = r[0], z = r[1];
+    var inR = function (d) { return d && d >= a && d <= z; };
+    var rev = 0, recv = 0, days = 0, km = 0;
+    S.bookings.filter(function (b) { return !isQuote(b) && inR(b.date); }).forEach(function (b) {
+      var fx = b.fx || 1; rev += lkr(b); recv += b.paid ? lkr(b) : Math.min(b.advance || 0, b.total) * fx; days += b.days || 0; km += b.km || 0;
+    });
+    var fuel = 0, svc = 0, by = {}, other = 0;
+    S.fuel.forEach(function (x) { if (inR(x.date)) fuel += x.cost; });
+    S.services.forEach(function (x) { if (inR(x.date)) svc += x.cost; });
+    S.costs.forEach(function (x) { if (inR(x.date)) { by[x.cat] = (by[x.cat] || 0) + x.amount; other += x.amount; } });
+    var dep = depBetween(a, z), costs = fuel + svc + other + dep, profit = rev - costs;
+    $("sumStats").innerHTML = stat("Revenue", money(rev)) + stat("Received", money(recv)) + stat("Still to collect", money(rev - recv)) + stat("Total cost", money(costs)) +
+      stat("Rental days", plain(days)) + stat("Km driven", plain(km)) + stat("Cost per km", km > 0 ? money(costs / km) : "-") + stat("Cost per rental day", days > 0 ? money(costs / days) : "-");
+    var rows = [["Fuel", fuel], ["Service and maintenance", svc]];
+    Object.keys(by).sort(function (x, y) { return by[y] - by[x]; }).forEach(function (k) { rows.push([k, by[k]]); });
+    rows.push(["Depreciation", dep]);
+    var shown = rows.filter(function (x) { return x[1] > 0; });
+    $("sumBars").innerHTML = shown.length ? shown.map(function (x) { return barLine(x[0], x[1], costs); }).join("") : '<div class="empty">No costs recorded in this period.</div>';
+    $("sumProfit").textContent = money(profit); $("sumProfit").className = profit < 0 ? "neg" : "";
+    var c = S.config, d = "";
+    if (n(c.buyPrice) && c.buyDate && n(c.lifeYears)) {
+      var life = n(c.lifeYears), salv = n(c.salvage), perYear = (n(c.buyPrice) - salv) / life, acc = depBetween(c.buyDate, today());
+      d = '<div class="stats">' + stat("Per year", money(perYear)) + stat("Per month", money(perYear / 12)) + stat("Written off so far", money(acc)) + stat("Value today", money(Math.max(salv, n(c.buyPrice) - acc))) + "</div>" +
+        '<p class="hint">' + esc(c.vehicle || "Vehicle") + ", bought " + esc(fmtDate(c.buyDate)) + " for " + esc(money(n(c.buyPrice))) + ", resale value " + esc(money(salv)) + " after " + plain(life) + (life === 1 ? " year" : " years") + ".</p>";
+    } else d = '<div class="empty">Enter the purchase price, purchase date, resale value and years of use in <a href="#settings">Settings</a>. Depreciation then appears here and in the profit figure.</div>';
+    $("depBox").innerHTML = d;
+  }
+
+  /* ---------- routing and render ---------- */
+  var VIEWS = ["calculator", "invoice", "bookings", "fuel", "service", "costs", "summary", "settings"];
+  function currentView() { var h = (location.hash || "").slice(1); return VIEWS.indexOf(h) >= 0 ? h : "calculator"; }
+  function show(v) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-view]"), function (s) { s.hidden = s.dataset.view !== v; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-tab]"), function (a) { a.classList.toggle("on", a.dataset.tab === (v === "invoice" ? "bookings" : v)); });
+    document.body.dataset.view = v; window.scrollTo(0, 0); renderAll();
+  }
+  function renderAll() {
+    var v = currentView();
+    $("vehicleLine").textContent = S.config.vehicle ? S.config.vehicle + (S.config.plate ? " · " + S.config.plate : "") : "Quotations, invoices and running costs for your van.";
+    if (v === "calculator") renderCalc();
+    if (v === "invoice") renderInvoice();
+    if (v === "bookings") renderBookings();
+    if (v === "fuel") renderFuel();
+    if (v === "service") renderService();
+    if (v === "costs") renderCosts();
+    if (v === "summary") renderSummary();
+  }
+
+  /* ---------- backup and restore ---------- */
+  function backup() {
+    var data = JSON.stringify({ exportedAt: new Date().toISOString(), config: S.config, bookings: S.bookings, fuel: S.fuel, services: S.services, costs: S.costs }, null, 2);
+    saveFile("van-rental-backup-" + today() + ".json", new Blob([data], { type: "application/json" }), "application/json").then(function () { toast("Backup ready."); }, function (e) { saveFailed(e, "Could not save the backup."); });
+  }
+  function restore(o) {
+    if (!o || typeof o !== "object" || !(o.bookings || o.fuel || o.services || o.costs || o.config)) throw new Error("bad");
+    if (o.config) { S.config = mergeCfg(o.config); fillCfg(); saveConfig(); }
+    COLLS.forEach(function (c) { (o[c] || []).forEach(function (item) { if (item && typeof item.id === "string") saveDoc(c, item); }); });
+    toast("Backup restored.");
+  }
+
+  /* ---------- events ---------- */
+  var armed = null;
+  document.addEventListener("click", function (ev) {
+    var t = ev.target.closest("[data-act]"); if (!t) return;
+    var act = t.dataset.act, id = t.dataset.id;
+    if (act === "save-invoice") saveBooking("invoice");
+    else if (act === "save-quote") saveBooking("quote");
+    else if (act === "clear" || act === "cancel-edit") resetForm();
+    else if (act === "copysum") copyOut(lastText, "Summary copied.");
+    else if (act === "view") showInvoice(id);
+    else if (act === "back") location.hash = "#bookings";
+    else if (act === "edit") editBooking(id, false);
+    else if (act === "finalise") editBooking(id, true);
+    else if (act === "edit-current") editBooking(currentInvoice, false);
+    else if (act === "paid") { var b = S.bookings.find(function (x) { return x.id === id; }); if (b) { b = clone(b); b.paid = !b.paid; saveDoc("bookings", b); } }
+    else if (act === "copyinv") { var cb = S.bookings.find(function (x) { return x.id === currentInvoice; }); if (cb) copyOut(invoiceText(cb), "Text copied."); }
+    else if (act === "pdf") savePdf();
+    else if (act === "backup") backup();
+    else if (act === "restore") $("importFile").click();
+    else if (act === "del") {
+      if (armed === t) { armed = null; delDoc(t.dataset.coll, id); toast("Deleted."); }
+      else { if (armed) armed.textContent = "Delete"; armed = t; t.textContent = "Tap again to delete"; setTimeout(function () { if (armed === t) { t.textContent = "Delete"; armed = null; } }, 3500); }
+    }
+  });
+  document.addEventListener("input", function (ev) {
+    var el = ev.target;
+    if (el.dataset && el.dataset.cfg) { S.config[el.dataset.cfg] = el.value; saveConfig(); renderAll(); return; }
+    if (el.dataset && el.dataset.rate) { S.config.rates[curNow()][el.dataset.rate] = el.value; saveConfig(); renderAll(); return; }
+    if (currentView() === "calculator") renderCalc();
+  });
+  document.addEventListener("change", function (ev) {
+    if (ev.target.id === "period") { renderSummary(); return; }
+    if (ev.target.name === "cur") { var c = curNow(); $("fx").value = c === "LKR" ? "" : (S.config.fx[c] || ""); fillCfg(); }
+    if (currentView() === "calculator") renderCalc();
+  });
+  document.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var id = ev.target.id;
+    if (id === "fuelForm") {
+      var litres = n($("fLitres").value), cost = n($("fCost").value);
+      if (!litres || !cost) { toast("Enter the litres and the amount paid."); return; }
+      saveDoc("fuel", { id: uid(), date: $("fDate").value || today(), litres: litres, cost: cost, odo: n($("fOdo").value), note: $("fNote").value.trim() });
+      ["fLitres", "fCost", "fOdo", "fNote"].forEach(function (k) { $(k).value = ""; }); toast("Fuel added.");
+    } else if (id === "serviceForm") {
+      saveDoc("services", { id: uid(), date: $("sDate").value || today(), odo: n($("sOdo").value), type: $("sType").value, desc: $("sDesc").value.trim(), shop: $("sShop").value.trim(), cost: n($("sCost").value), nextKm: n($("sNextKm").value), nextDate: $("sNextDate").value || "" });
+      ["sOdo", "sDesc", "sShop", "sCost", "sNextKm", "sNextDate"].forEach(function (k) { $(k).value = ""; }); toast("Added to history.");
+    } else if (id === "costForm") {
+      var amt = n($("cAmount").value);
+      if (!amt) { toast("Enter the amount."); return; }
+      saveDoc("costs", { id: uid(), date: $("cDate").value || today(), cat: $("cCat").value, amount: amt, note: $("cNote").value.trim() });
+      ["cAmount", "cNote"].forEach(function (k) { $(k).value = ""; }); toast("Cost added.");
+    }
+  });
+  $("importFile").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0]; if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function () { try { restore(JSON.parse(rd.result)); } catch (e) { toast("That file is not a valid backup."); } ev.target.value = ""; };
+    rd.readAsText(file);
+  });
+  window.addEventListener("hashchange", function () { show(currentView()); });
+
+  /* ---------- start ---------- */
+  ["fDate", "sDate", "cDate"].forEach(function (k) { $(k).value = today(); });
+  var standalone = (window.navigator && window.navigator.standalone) || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+  $("installTip").hidden = inClaude || standalone;
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  fillCfg(); resetForm(); show(currentView());
+  (async function () {
+    var c = inClaude ? window.claude : null, dbns = null;
+    try { dbns = c ? await c.use("db") : null; } catch (e) { dbns = null; }
+    try { downloads = c ? await c.use("downloads") : null; } catch (e) { downloads = null; }
+    if (!dbns) { db = null; loadLocal(); cfgFinal = true; fillCfg(); resetForm(); setStatus("saved"); renderAll(); return; }
+    db = dbns; setStatus("loading");
+    var timer = setTimeout(function () { setStatus("slow"); }, 10000);
+    COLLS.forEach(function (coll) {
+      db.collection(coll).onSnapshot(function (snap) {
+        S[coll] = snap.docs.map(function (d) { return Object.assign(clone(d.data()), { id: d.id }); });
+        if (!snap.metadata.fromCache) { clearTimeout(timer); if (!pending && !failed) setStatus("saved"); }
+        renderAll();
+      }, function () { clearTimeout(timer); setStatus("error"); });
+    });
+    db.doc("config/main").onSnapshot(function (snap) {
+      if (!cfgFinal) {
+        if (snap.exists) S.config = mergeCfg(clone(snap.data()));
+        if (!snap.metadata.fromCache) cfgFinal = true;
+        fillCfg();
+      }
+      renderAll();
+    }, function () { setStatus("error"); });
+  })();
+})();
+</script>
+<script>
+if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+}
+</script>
+</body>
+</html>
